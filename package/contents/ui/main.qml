@@ -180,6 +180,29 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
 
     fullRepresentation: ColumnLayout {
+        id: rowsView
+
+        // The widest name, symbol and price of all rows. Every row gives its name and price
+        // columns these widths, so the charts between them line up and so do their tick lines.
+        property real nameWidth: 0
+        property real symbolWidth: 0
+        property real priceWidth: 0
+
+        function measure() {
+            let name = 0, symbol = 0, price = 0;
+            for (let i = 0; i < rows.count; i++) {
+                const item = rows.itemAt(i);
+                if (item) {
+                    name = Math.max(name, item.nameImplicitWidth);
+                    symbol = Math.max(symbol, item.symbolImplicitWidth);
+                    price = Math.max(price, item.priceImplicitWidth);
+                }
+            }
+            nameWidth = name;
+            symbolWidth = symbol;
+            priceWidth = price;
+        }
+
         Layout.preferredWidth: Kirigami.Units.gridUnit * 22
         Layout.minimumWidth: Kirigami.Units.gridUnit * 14
         spacing: 0
@@ -196,7 +219,10 @@ PlasmoidItem {
         }
 
         Repeater {
+            id: rows
             model: root.sources
+            onItemAdded: Qt.callLater(rowsView.measure)
+            onItemRemoved: Qt.callLater(rowsView.measure)
 
             delegate: ColumnLayout {
                 id: row
@@ -211,6 +237,13 @@ PlasmoidItem {
                 readonly property bool up: change >= 0
                 readonly property color tint: !loaded ? Kirigami.Theme.disabledTextColor
                     : up ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+
+                readonly property real nameImplicitWidth: nameColumn.implicitWidth
+                readonly property real symbolImplicitWidth: symbolRow.implicitWidth
+                readonly property real priceImplicitWidth: priceColumn.implicitWidth
+                onNameImplicitWidthChanged: Qt.callLater(rowsView.measure)
+                onSymbolImplicitWidthChanged: Qt.callLater(rowsView.measure)
+                onPriceImplicitWidthChanged: Qt.callLater(rowsView.measure)
 
                 // The rows share the widget's height, each centred in its share, so a widget taller
                 // than its rows gets even spacing rather than a gap at the bottom.
@@ -227,13 +260,18 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.margins: Kirigami.Units.largeSpacing
-                    spacing: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.largeSpacing * 2
 
-                    // When space is short the source name is cut first, then the chart narrows;
-                    // the symbol and the price always show in full.
+                    // The chart takes any spare width, so a wider widget has wider charts with more
+                    // dates under them. When space is short the source name is cut and the chart
+                    // narrows; the symbol and the price always show in full.
                     ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: symbolRow.implicitWidth
+                        id: nameColumn
+                        // A layout fills by default when a child does, as the name label does to
+                        // elide; that would split the spare width between this column and the chart.
+                        Layout.fillWidth: false
+                        Layout.minimumWidth: rowsView.symbolWidth
+                        Layout.preferredWidth: rowsView.nameWidth
                         spacing: 0
 
                         RowLayout {
@@ -265,7 +303,6 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         Layout.minimumWidth: Kirigami.Units.gridUnit * 2
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 6
-                        Layout.maximumWidth: Kirigami.Units.gridUnit * 6
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 2.25 + labelStrip
                         points: row.points
                         color: row.tint
@@ -277,9 +314,10 @@ PlasmoidItem {
                         labelFont: Kirigami.Theme.smallFont
                     }
 
-                    // A fixed width, so the charts of all rows line up.
                     ColumnLayout {
-                        Layout.minimumWidth: Kirigami.Units.gridUnit * 4.5
+                        id: priceColumn
+                        Layout.minimumWidth: rowsView.priceWidth
+                        Layout.preferredWidth: rowsView.priceWidth
                         spacing: 0
 
                         PlasmaComponents.Label {
