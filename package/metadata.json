@@ -7,7 +7,7 @@
             }
         ],
         "Category": "Online Services",
-        "Description": "BTC/USD and USD/RUB with a history sparkline",
+        "Description": "Currency and crypto rates you choose, each with a history chart",
         "EnabledByDefault": true,
         "Icon": "view-financial-account-investment",
         "Id": "io.github.np25071984.rateswidget",
