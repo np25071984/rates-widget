@@ -27,11 +27,6 @@ const PERIODS = [
     { days: 365, label: "1 year" },
 ];
 
-function periodLabel(days) {
-    const p = PERIODS.find(p => p.days === days);
-    return p ? p.label : days + " days";
-}
-
 const KINDS = {
     cbr: { name: "Central Bank of Russia", provider: "the Central Bank of Russia" },
     ecb: { name: "European Central Bank", provider: "the European Central Bank" },

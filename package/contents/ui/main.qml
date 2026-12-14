@@ -10,6 +10,7 @@ import org.kde.plasma.components as PlasmaComponents
 import org.kde.kirigami as Kirigami
 
 import "../code/sources.js" as Sources
+import "../code/axis.js" as Axis
 
 PlasmoidItem {
     id: root
@@ -33,6 +34,27 @@ PlasmoidItem {
     // The Central Bank's currencies and their ids, loaded once before its first history request.
     property var cbrList: null
     property bool cbrListLoading: false
+
+    // The time range every chart spans, unix seconds, so their ticks line up: the period up to
+    // now, stretched to take in all points (a Coinbase day starts at midnight, before the period;
+    // the Central Bank publishes tomorrow's rate today).
+    readonly property var range: {
+        let start = (Date.now() - days * 24 * 3600 * 1000) / 1000;
+        let end = Date.now() / 1000;
+        for (const sym in series) {
+            const p = series[sym];
+            start = Math.min(start, p[0].t);
+            end = Math.max(end, p[p.length - 1].t);
+        }
+        return { start: start, end: end };
+    }
+
+    readonly property var ticks: Axis.ticks(days, range.start, range.end).map(tick => ({
+        t: tick.t,
+        short: Qt.locale().toString(new Date(tick.t * 1000), tick.short),
+        full: Qt.locale().toString(new Date(tick.t * 1000), tick.full),
+        group: tick.group,
+    }))
 
     onSourcesChanged: fetchDue()
 
@@ -231,21 +253,28 @@ PlasmoidItem {
                         }
                         PlasmaComponents.Label {
                             Layout.fillWidth: true
-                            text: row.error || row.modelData.name + " · " + Sources.periodLabel(root.days)
+                            text: row.error || row.modelData.name
                             color: row.error ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                             opacity: row.error ? 1 : 0.6
                             elide: Text.ElideRight
                         }
                     }
 
+                    // All charts share one time axis, so its dates are written once, under the last.
                     Sparkline {
                         Layout.fillWidth: true
                         Layout.minimumWidth: Kirigami.Units.gridUnit * 2
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 6
                         Layout.maximumWidth: Kirigami.Units.gridUnit * 6
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.25
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.25 + labelStrip
                         points: row.points
                         color: row.tint
+                        start: root.range.start
+                        end: root.range.end
+                        ticks: root.ticks
+                        showLabels: row.index === root.sources.length - 1
+                        labelColor: Kirigami.Theme.disabledTextColor
+                        labelFont: Kirigami.Theme.smallFont
                     }
 
                     // A fixed width, so the charts of all rows line up.
