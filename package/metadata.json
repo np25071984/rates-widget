@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Nikolai Poriadin"
+            }
+        ],
+        "Category": "Online Services",
+        "Description": "BTC/USD and USD/RUB with a history sparkline",
+        "EnabledByDefault": true,
+        "Icon": "view-financial-account-investment",
+        "Id": "io.github.np25071984.rateswidget",
+        "License": "GPL-2.0-or-later",
+        "Name": "Exchange Rates",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
