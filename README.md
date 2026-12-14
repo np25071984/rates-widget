@@ -1,5 +1,7 @@
 # Exchange Rates
 
+![The widget on the desktop: BTC-USD down over a month on Coinbase, USD-RUB up over a month at the Central Bank of Russia](docs/screenshot.png)
+
 A KDE Plasma 6 desktop widget showing currency and crypto rates, each with a sparkline of its recent history. It shows BTC-USD and USD-RUB until you choose your own pairs in its settings, up to 8.
 
 Each chart shows one value a day over the period chosen in the settings: 1 week, 1 month (the default), 3 months or 1 year. Rates update hourly. Each pair's rate comes from a source picked by its currencies:
