@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b4148"/>
+      <stop offset="1" stop-color="#2a2e32"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27ae60" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#27ae60" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="44" fill="url(#card)"/>
+  <path d="M44 56 L64 88 L24 88 Z" transform="translate(12 0)" fill="#27ae60"/>
+  <line x1="40" y1="172" x2="216" y2="172" stroke="#27ae60" stroke-opacity="0.8" stroke-width="5" stroke-dasharray="12 9"/>
+  <path d="M40 172 L58 182 L76 164 L94 174 L112 150 L130 158 L148 126 L166 136 L184 100 L200 110 L216 72 L216 212 L40 212 Z" fill="url(#area)"/>
+  <polyline points="40,172 58,182 76,164 94,174 112,150 130,158 148,126 166,136 184,100 200,110 216,72" fill="none" stroke="#27ae60" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="216" cy="72" r="11" fill="#27ae60"/>
+</svg>

@@ -9,7 +9,7 @@
         "Category": "Online Services",
         "Description": "Currency and crypto rates you choose, each with a history chart",
         "EnabledByDefault": true,
-        "Icon": "view-financial-account-investment",
+        "Icon": "/logo.svg",
         "Id": "io.github.np25071984.rateswidget",
         "License": "GPL-2.0-or-later",
         "Name": "Exchange Rates",
