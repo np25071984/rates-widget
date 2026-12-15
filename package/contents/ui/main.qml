@@ -6,6 +6,7 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.kirigami as Kirigami
 
@@ -30,6 +31,22 @@ PlasmoidItem {
     property var series: ({})     // points, oldest first
     property var errors: ({})     // why there are no points, shown in place of the source name
     property var fetchedAt: ({})  // ms of the last fetch started; 0 or missing means due now
+    property var answeredAt: ({}) // ms of the last fetch its source answered
+    property var failed: ({})     // true when the last fetch got no usable answer
+
+    // Requests on their way, as { xhr, startedAt }.
+    property var active: []
+    readonly property bool busy: active.length > 0
+    readonly property int timeoutSeconds: 30
+
+    // The time of the oldest rates shown, in ms, so it moves on only once every pair has an
+    // answer; 0 while one has none yet.
+    readonly property double updatedAt: sources.length === 0 ? 0
+        : Math.min(...sources.map(s => answeredAt[s.symbol] || 0))
+    readonly property var failedPairs: sources.map(s => s.symbol).filter(sym => failed[sym])
+
+    // The current time to the minute, for the footer to add the date once "today" has passed.
+    property double now: Date.now()
 
     // The Central Bank's currencies and their ids, loaded once before its first history request.
     property var cbrList: null
@@ -56,25 +73,41 @@ PlasmoidItem {
         group: tick.group,
     }))
 
-    onSourcesChanged: fetchDue()
+    // Later, as requests started while the widget is being created would change busy in the
+    // middle of the bindings that read it.
+    onSourcesChanged: Qt.callLater(fetchDue)
 
     // Another period makes every series out of date: start again.
     onDaysChanged: {
         series = {};
         errors = {};
         fetchedAt = {};
-        fetchDue();
+        answeredAt = {};
+        failed = {};
+        Qt.callLater(fetchDue);
     }
 
     function request(url, done) {
         const xhr = new XMLHttpRequest();
+        active = active.concat({ xhr: xhr, startedAt: Date.now() });
         xhr.onreadystatechange = () => {
             if (xhr.readyState === XMLHttpRequest.DONE) {
+                active = active.filter(r => r.xhr !== xhr);
                 done(xhr.status, xhr.responseText);
             }
         };
         xhr.open("GET", url);
         xhr.send();
+    }
+
+    // Ends requests left hanging, as by a computer going to sleep, which would keep the widget
+    // busy and the Refresh button disabled. Each then answers with status 0, a failure.
+    function abortStale() {
+        for (const r of active) {
+            if (Date.now() - r.startedAt >= timeoutSeconds * 1000) {
+                r.xhr.abort();
+            }
+        }
     }
 
     // Requests all the URLs at once; calls done(status, bodies) when all have answered,
@@ -102,6 +135,11 @@ PlasmoidItem {
         root[name] = next;
     }
 
+    function answered(sym) {
+        setIn("answeredAt", sym, Date.now());
+        setIn("failed", sym, false);
+    }
+
     function loadCbrList() {
         if (cbrListLoading) {
             return;
@@ -109,9 +147,17 @@ PlasmoidItem {
         cbrListLoading = true;
         request(Sources.cbrListUrl, (status, body) => {
             cbrListLoading = false;
-            if (status === 200) {
-                cbrList = Sources.cbrListParse(body);
+            try {
+                cbrList = status === 200 ? Sources.cbrListParse(body) : null;
+            } catch (e) {
+                console.warn("rates-widget: the Central Bank's currency list", e);
+            }
+            if (cbrList !== null) {
                 fetchDue();
+                return;
+            }
+            for (const src of sources.filter(s => s.kind === "cbr")) {
+                setIn("failed", src.symbol, true);
             }
         });
     }
@@ -128,6 +174,7 @@ PlasmoidItem {
         const urls = Sources.urls(src, now, days, cbrList);
         if (urls.length === 0) {
             setIn("errors", sym, "Not available from " + src.provider);
+            answered(sym);
             return;
         }
         requestAll(urls, (status, bodies) => {
@@ -136,6 +183,7 @@ PlasmoidItem {
             }
             if (status === 400 || status === 404) {
                 setIn("errors", sym, "Not available from " + src.provider);
+                answered(sym);
                 return;
             }
             let points = [];
@@ -147,10 +195,12 @@ PlasmoidItem {
             if (points.length >= 2) {
                 setIn("series", sym, points);
                 setIn("errors", sym, "");
+                answered(sym);
             } else {
                 // Network down or a bad answer: keep what is shown and try again on the next tick.
                 console.warn("rates-widget:", sym, "HTTP", status);
                 fetchedAt[sym] = 0;
+                setIn("failed", sym, true);
             }
         });
     }
@@ -164,6 +214,28 @@ PlasmoidItem {
         }
     }
 
+    // Fetches every pair now, however recent its rate is.
+    function refresh() {
+        if (!busy) {
+            sources.forEach(fetch);
+        }
+    }
+
+    // The footer's text: the pairs that failed, else when the rates were updated.
+    function statusText() {
+        if (failedPairs.length > 0) {
+            return "Couldn't update " + (failedPairs.length > 1 && failedPairs.length === sources.length
+                ? "any of the rates" : failedPairs.join(", "));
+        }
+        if (updatedAt === 0) {
+            return "Loading…";
+        }
+        const at = new Date(updatedAt);
+        const time = at.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        return "Updated " + (at.toDateString() === new Date(now).toDateString()
+            ? time : Qt.locale().toString(at, "d MMM") + ", " + time);
+    }
+
     function format(v, decimals) {
         return Number(v).toLocaleString(Qt.locale(), "f", decimals);
     }
@@ -174,8 +246,21 @@ PlasmoidItem {
         repeat: true
         running: true
         triggeredOnStart: true
-        onTriggered: root.fetchDue()
+        onTriggered: {
+            root.now = Date.now();
+            root.abortStale();
+            root.fetchDue();
+        }
     }
+
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: "Refresh"
+            icon.name: "view-refresh"
+            enabled: !root.busy && root.sources.length > 0
+            onTriggered: root.refresh()
+        }
+    ]
 
     preferredRepresentation: fullRepresentation
 
@@ -334,6 +419,37 @@ PlasmoidItem {
                         }
                     }
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: root.sources.length > 0
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Icon {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                visible: root.failedPairs.length > 0
+                source: "data-warning"
+            }
+            PlasmaComponents.Label {
+                Layout.fillWidth: true
+                text: root.statusText()
+                font: Kirigami.Theme.smallFont
+                opacity: root.failedPairs.length > 0 ? 1 : 0.7
+                wrapMode: Text.Wrap
+            }
+            PlasmaComponents.ToolButton {
+                icon.name: "view-refresh"
+                display: PlasmaComponents.AbstractButton.IconOnly
+                text: "Refresh"
+                enabled: !root.busy
+                onClicked: root.refresh()
+                PlasmaComponents.ToolTip.text: text
+                PlasmaComponents.ToolTip.visible: hovered
             }
         }
     }
